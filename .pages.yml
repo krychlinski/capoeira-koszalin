@@ -338,6 +338,7 @@ content:
           - { name: bank, label: Bank, type: string, description: 'Nieobowiązkowy, np. „ING”. Pokazuje się w nawiasie przy numerze konta.' }
           - { name: blik, label: BLIK, type: string, description: Numer telefonu do przelewu na telefon. }
           - { name: note, label: Uwaga, type: text, description: 'Np. „Ewentualnie gotówką u instruktora”.' }
+      - { name: paymentTitle, label: Tytuł przelewu, type: string, description: 'Schemat tytułu, który wpisuje płacący. Pokazuje się pod kontami, w sekcji „Jak zapłacić”.' }
       - { name: facebook, label: Facebook, type: string, description: Pełny adres URL. }
       - { name: instagram, label: Instagram, type: string }
       - { name: youtube, label: YouTube, type: string }

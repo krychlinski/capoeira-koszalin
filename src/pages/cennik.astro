@@ -8,6 +8,7 @@ const all = (await getCollection('pricing')).sort((a, b) => a.data.order - b.dat
 const monthly = all.filter((p) => p.data.category === 'monthly');
 const extra = all.filter((p) => p.data.category === 'extra');
 const payments = settings.payments ?? [];
+const paymentTitle = settings.paymentTitle ?? '';
 ---
 
 <Base title="Cennik" description="Karnety i opłaty w Akademii Capoeira Koszalin. Pierwszy trening jest bezpłatny.">
@@ -49,7 +50,7 @@ const payments = settings.payments ?? [];
         ))}
       </div>
 
-      {payments.length > 0 && (
+      {(payments.length > 0 || paymentTitle) && (
         <>
           <h2 class="group-title group-title--second">Jak zapłacić</h2>
           <div class="accounts">
@@ -73,6 +74,13 @@ const payments = settings.payments ?? [];
               </div>
             ))}
           </div>
+
+          {paymentTitle && (
+            <div class="transfer-title">
+              <p class="transfer-title__label">W tytule przelewu albo BLIK-a</p>
+              <p class="transfer-title__value">{paymentTitle}</p>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -154,6 +162,22 @@ const payments = settings.payments ?? [];
     font-variant-numeric: tabular-nums;
   }
   .account__note { margin: 1rem 0 0; font-size: 0.9375rem; color: var(--text-2); }
+
+  .transfer-title {
+    margin-top: 1.25rem;
+    padding: 1.5rem;
+    background: var(--bg-2);
+    border-left: 2px solid var(--accent);
+  }
+  .transfer-title__label {
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    margin: 0 0 0.5rem;
+  }
+  .transfer-title__value { margin: 0; font-size: 1.0625rem; color: var(--text); }
 
   .note {
     margin-top: 1.5rem;
