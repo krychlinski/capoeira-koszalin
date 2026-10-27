@@ -75,7 +75,7 @@ konkurował z blokiem wyżej i nie wyglądał jak jego powtórzenie).
 
 Michał „Malandro" podał dane do płatności. Są **dwa różne konta** i łatwo je pomylić:
 
-- **Capoeira** → Koszalińskie Towarzystwo Krzewienia Kultury Fizycznej, BLIK 733 164 711,
+- **Capoeira** → Koszalińskie Towarzystwo Krzewienia Kultury Fizycznej, bez BLIK-a (od 2026-10-27 klub go nie ma),
   dopuszczalna też gotówka u instruktora.
 - **Zajęcia dodatkowe** (akrobatyka, Floreios, Mobility) → Akademia Capoeira Koszalin (ING),
   BLIK 502 494 144 (to ten sam numer, co telefon kontaktowy), **wyłącznie bezgotówkowo**.
