@@ -64,6 +64,7 @@ WordPressa pod `capoeira.koszalin.pl`.
 | `pages` | `src/content/pages` | stałe pliki: `o-nas`, `kontakt`, `oferta`, `pierwszy-trening`, `gdzie-trenujemy`, `regulamin`; w panelu każdy to osobny wpis `strona-*` (regulaminu w panelu nie ma) |
 | `pricing` | `src/content/pricing` | `category`: `monthly` albo `extra`, sortowane po `order` |
 | `faq` | `src/content/faq` | `question` we frontmatterze, odpowiedź w treści, sortowane po `order` |
+| `songs` | `src/content/songs` | Śpiewnik: `verses` z tłumaczeniem i wymową wers w wers; chór: `>` przed wersem, `response`, `chorus`, `chorusAfter`; nagrania w `public/audio/` |
 | ustawienia | `src/data/settings.json` | dane kontaktowe, hero, komunikat (`notice`), social |
 
 ## Stan

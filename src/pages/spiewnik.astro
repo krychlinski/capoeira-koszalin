@@ -1,0 +1,377 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import PageHeader from '../components/PageHeader.astro';
+import AudioPlayer from '../components/AudioPlayer.astro';
+
+const songs = (await getCollection('songs')).sort((a, b) => a.data.order - b.data.order);
+const withNotes = await Promise.all(
+  songs.map(async (s) => ({ song: s, Notes: (await render(s)).Content, hasNotes: Boolean(s.body?.trim()) }))
+);
+
+const lines = (text?: string) => (text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+
+// Wers w wers, gdy tłumaczenie ma tyle samo linijek co słowa. Inaczej obie
+// wersje idą osobnymi blokami — lepsze to niż przypisanie wersu do złego tłumaczenia.
+// Wymowa tak samo: dokładana do wersu tylko wtedy, gdy liczba linijek się zgadza.
+const pair = (verse: { lyrics: string; translation?: string; pronunciation?: string }) => {
+  const pt = lines(verse.lyrics);
+  const pl = lines(verse.translation);
+  const ph = lines(verse.pronunciation);
+  if (pl.length !== pt.length) return null;
+  // Wers zaczynający się od „>” śpiewa chór — znak tylko oznacza, na stronie go nie ma.
+  const unmark = (line?: string) => line?.replace(/^>\s*/, '');
+  return pt.map((line, i) => ({
+    pt: unmark(line)!,
+    pl: unmark(pl[i]),
+    ph: ph.length === pt.length ? unmark(ph[i]) : undefined,
+    chorus: line.startsWith('>'),
+  }));
+};
+---
+
+<Base
+  title="Śpiewnik"
+  description="Pieśni capoeiry, które śpiewamy na treningach — słowa po portugalsku, tłumaczenie na polski i nagrania do odsłuchania."
+>
+  <PageHeader
+    eyebrow="Muzyka"
+    title="Śpiewnik"
+    description="Pieśni, które śpiewamy w rodzie — ze słowami, tłumaczeniem i nagraniem. Posłuchaj w domu, a na treningu łatwiej będzie śpiewać razem z innymi."
+  />
+
+  <section class="section section--tight">
+    <div class="container">
+      {songs.length > 1 && (
+        <nav class="contents" aria-label="Pieśni w śpiewniku">
+          <ol>
+            {songs.map((s, i) => (
+              <li>
+                <a href={`#${s.id}`}>
+                  <span class="contents__number">{String(i + 1).padStart(2, '0')}</span>
+                  {s.data.title}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
+
+      <!-- Bez JavaScriptu przełącznik nie działa, więc pojawia się dopiero ze skryptem. -->
+      <div class="toolbar" hidden data-toolbar>
+        <button type="button" class="switch" aria-pressed="true" data-toggle="translation">
+          <span class="switch__track" aria-hidden="true"></span>
+          Tłumaczenie
+        </button>
+        <button type="button" class="switch" aria-pressed="false" data-toggle="pronunciation">
+          <span class="switch__track" aria-hidden="true"></span>
+          Wymowa
+        </button>
+      </div>
+
+      <div class="songs" data-songs data-show-translation>
+        {withNotes.map(({ song, Notes, hasNotes }, i) => (
+          <article class="song" id={song.id}>
+            <header class="song__header">
+              <h2 class="song__title">
+                <span class="song__number">{String(i + 1).padStart(2, '0')}</span>
+                <span lang="pt-BR">{song.data.title}</span>
+              </h2>
+            </header>
+
+            {song.data.audio && (
+              <div class="song__player">
+                <AudioPlayer src={song.data.audio} title={song.data.title} />
+              </div>
+            )}
+
+            <div class="song__verses">
+              {song.data.verses.map((verse) => {
+                const pairs = pair(verse);
+                return (
+                  <div class="verse">
+                    {verse.label && <p class="verse__label">{verse.label}</p>}
+                    {pairs ? (
+                      <div class="verse__lines">
+                        {pairs.map((p, i) => (
+                          <>
+                            <p class:list={['line', { 'line--response': verse.chorus || p.chorus }]}>
+                              <span class="line__source">
+                                {/* Etykieta tylko nad pierwszym z kilku wersów chóru pod rząd. */}
+                                {(verse.chorus || p.chorus) && !(i > 0 && (verse.chorus || pairs[i - 1].chorus)) && (
+                                  <span class="line__who">Chór</span>
+                                )}
+                                <span class="line__pt" lang="pt-BR">{p.pt}</span>
+                                {p.ph && <span class="line__ph" aria-hidden="true">{p.ph}</span>}
+                              </span>
+                              <span class="line__pl">{p.pl}</span>
+                            </p>
+                            {verse.response && (
+                              <p class="line line--response">
+                                <span class="line__source">
+                                  <span class="line__who">Chór</span>
+                                  <span class="line__pt" lang="pt-BR">{verse.response}</span>
+                                  {verse.responsePronunciation && (
+                                    <span class="line__ph" aria-hidden="true">{verse.responsePronunciation}</span>
+                                  )}
+                                </span>
+                                <span class="line__pl">{verse.responseTranslation}</span>
+                              </p>
+                            )}
+                          </>
+                        ))}
+                      </div>
+                    ) : (
+                      <div class="verse__lines verse__lines--blocks">
+                        <p class="line__pt" lang="pt-BR">
+                          {lines(verse.lyrics).map((l) => <>{l}<br /></>)}
+                        </p>
+                        {verse.response && <p class="line__pt">Chór po każdym wersie: <span lang="pt-BR">{verse.response}</span></p>}
+                        {verse.translation && (
+                          <p class="line__pl">
+                            {lines(verse.translation).map((l) => <>{l}<br /></>)}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {verse.chorusAfter && (
+                      <p class="line line--response verse__echo">
+                        <span class="line__source">
+                          <span class="line__pt"><span class="line__who line__who--inline">Chór</span> {verse.chorusAfter}</span>
+                        </span>
+                      </p>
+                    )}
+                    {verse.repeat && <span class="verse__repeat" title="Powtórzenia">{verse.repeat}</span>}
+                  </div>
+                );
+              })}
+            </div>
+
+            {hasNotes && (
+              <aside class="song__notes prose">
+                <Notes />
+              </aside>
+            )}
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const toolbar = document.querySelector<HTMLElement>('[data-toolbar]');
+  const songs = document.querySelector<HTMLElement>('[data-songs]');
+
+  if (toolbar && songs) {
+    toolbar.hidden = false;
+    // Tłumaczenie domyślnie widać, wymowę nie. Wybór zostaje na następne wizyty,
+    // żeby ktoś, kto ćwiczy same słowa, nie wyłączał tłumaczenia za każdym razem.
+    toolbar.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((toggle) => {
+      const name = toggle.dataset.toggle!;
+      const key = `spiewnik-${name}`;
+      const set = (on: boolean) => {
+        toggle.setAttribute('aria-pressed', String(on));
+        songs.toggleAttribute(`data-show-${name}`, on);
+      };
+      const saved = localStorage.getItem(key);
+      set(saved ? saved === 'on' : toggle.getAttribute('aria-pressed') === 'true');
+      toggle.addEventListener('click', () => {
+        const on = toggle.getAttribute('aria-pressed') !== 'true';
+        set(on);
+        localStorage.setItem(key, on ? 'on' : 'off');
+      });
+    });
+  }
+</script>
+
+<style>
+  .contents {
+    margin-bottom: clamp(2rem, 5vw, 3rem);
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .contents ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 2rem;
+  }
+  .contents a {
+    font-family: var(--font-display);
+    font-size: 0.9375rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--text-2);
+    transition: color 0.2s ease;
+  }
+  .contents a:hover { color: var(--accent); }
+  .contents__number { color: var(--accent-muted); margin-right: 0.5rem; }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    margin-bottom: clamp(2rem, 5vw, 3rem);
+  }
+  .toolbar[hidden] { display: none; }
+
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .switch__track {
+    position: relative;
+    width: 2.5rem;
+    height: 1.375rem;
+    border-radius: 1rem;
+    border: 1px solid var(--line);
+    background: var(--bg-3);
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .switch__track::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.375rem - 6px);
+    height: calc(1.375rem - 6px);
+    border-radius: 50%;
+    background: var(--text-2);
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+  .switch[aria-pressed='true'] .switch__track { background: var(--accent-dark); border-color: var(--accent); }
+  .switch[aria-pressed='true'] .switch__track::after { transform: translateX(1.125rem); background: var(--text); }
+  .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+  .songs { display: grid; gap: clamp(3.5rem, 8vw, 6rem); }
+
+  .song { scroll-margin-top: 6rem; }
+  .song__header { margin-bottom: 1.5rem; }
+  /* Numer w tym samym rozmiarze co tytuł, tylko przygaszony — jako część nagłówka,
+     a nie drobny dopisek przy jego dolnej krawędzi. */
+  .song__title {
+    display: flex;
+    gap: 0.4em;
+    margin: 0;
+    font-size: clamp(1.75rem, 4.5vw, 3rem);
+  }
+  .song__number { flex: none; color: var(--accent-muted); }
+
+  .song__player {
+    max-width: 36rem;
+    margin-bottom: 2.25rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--line);
+    background: var(--bg-2);
+  }
+
+  .song__verses { display: grid; gap: 2rem; }
+
+  .verse {
+    position: relative;
+    padding-left: 1.25rem;
+    border-left: 2px solid var(--line);
+  }
+  .verse__lines { display: grid; gap: 0.6rem; }
+  .verse__label {
+    margin: 0 0 0.6rem;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .verse__lines--blocks { gap: 1rem; }
+
+  /* Słowa i tłumaczenie obok siebie na szerokim ekranie, jedno pod drugim na telefonie. */
+  .line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.2rem 2.5rem;
+    margin: 0;
+  }
+  @media (max-width: 720px) {
+    .line { grid-template-columns: 1fr; }
+  }
+
+  .line__pt {
+    margin: 0;
+    font-size: clamp(1.0625rem, 2vw, 1.25rem);
+    font-weight: 500;
+    color: var(--text);
+  }
+  .line__pl {
+    margin: 0;
+    color: var(--text-2);
+    font-style: italic;
+  }
+  @media (max-width: 720px) {
+    .line__pl { font-size: 0.9375rem; }
+  }
+
+  .line__source { display: grid; }
+  /* Dopisek „Chór: refren” — odstęp od zwrotki jak między wersami. */
+  .verse__echo { margin-top: 0.6rem; }
+  /* „Chór” nad wersami i w dopiskach: krój nagłówków, mały, szary — etykieta,
+     nie część tekstu. */
+  .line__who {
+    font-family: var(--font-display);
+    font-size: 0.6875rem;
+    font-style: normal;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  .line__who--inline { margin-right: 0.6rem; vertical-align: 0.12em; }
+
+  /* Odpowiedź chóru: wcięta i pochyła — tyle wystarczy, żeby odróżnić ją od solisty. */
+  .line--response .line__source { padding-left: 1.5rem; }
+  .line--response .line__pt { font-style: italic; }
+  .line__ph {
+    display: none;
+    font-size: 0.875rem;
+    letter-spacing: 0.02em;
+    color: var(--accent);
+  }
+
+  /* Bez JavaScriptu tłumaczenie widać, a wymowy nie — tak jak domyślnie w przełącznikach. */
+  [data-songs]:not([data-show-translation]) .line__pl { display: none; }
+  [data-show-pronunciation] .line__ph { display: block; }
+
+  .verse__repeat {
+    position: absolute;
+    top: 0;
+    right: 0;
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+  /* Na szerokim ekranie tłumaczenie zajmuje prawą kolumnę, więc „×4” trafia nad
+     nią, ale z odstępem od tekstu. */
+  .verse:has(.verse__repeat) .verse__lines { padding-right: 2.5rem; }
+
+  .song__notes {
+    margin-top: 2.25rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.9375rem;
+  }
+</style>

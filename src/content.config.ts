@@ -100,4 +100,37 @@ const faq = defineCollection({
   }),
 });
 
-export const collections = { news, events, instructors, classes, gallery, pages, pricing, faq };
+const songs = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/songs' }),
+  schema: z.object({
+    title: z.string(),
+    // Ścieżka z panelu, np. /audio/plik.mp3 — pliki leżą w public/audio.
+    audio: z.string().optional(),
+    // Zwrotki: słowa po portugalsku i tłumaczenie wers w wers.
+    verses: z
+      .array(
+        z.object({
+          // Nagłówek zwrotki, np. „Refren”. Puste = bez nagłówka.
+          label: z.string().optional(),
+          lyrics: z.string(),
+          translation: z.string().optional(),
+          // Wymowa polskimi literami, tak jak brzmi na nagraniu.
+          pronunciation: z.string().optional(),
+          repeat: z.string().optional(),
+          // Całą zwrotkę śpiewa chór — zwykle powtarza to, co zaśpiewał solista.
+          chorus: z.boolean().default(false),
+          // Co chór śpiewa po tej zwrotce, np. „refren” albo „to samo” — na stronie
+          // dopisek „Chór: refren” zamiast przepisywania słów drugi raz.
+          chorusAfter: z.string().optional(),
+          // Odpowiedź chóru śpiewana po każdym wersie solisty, np. „Cajueiro, cajuê”.
+          response: z.string().optional(),
+          responseTranslation: z.string().optional(),
+          responsePronunciation: z.string().optional(),
+        })
+      )
+      .default([]),
+    order: z.number().default(0),
+  }),
+});
+
+export const collections = { news, events, instructors, classes, gallery, pages, pricing, faq, songs };

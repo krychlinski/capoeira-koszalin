@@ -2,11 +2,23 @@
 # Pola muszą się zgadzać ze schematem Zod w src/content.config.ts — zmiana w jednym
 # miejscu bez drugiego wywali build.
 
+# Dwie biblioteki: pola zdjęć biorą pierwszą, nagrania w Śpiewniku wskazują
+# drugą przez options.media. Zdjęcia muszą zostać pierwsze.
 media:
-  input: src/assets/media
-  output: /media
-  extensions: [jpg, jpeg, png, webp, avif, gif]
-  rename: safe
+  - name: images
+    label: Zdjęcia
+    input: src/assets/media
+    output: /media
+    extensions: [jpg, jpeg, png, webp, avif, gif]
+    rename: safe
+  # Nagrania nie przechodzą przez optymalizację Astro, więc mogą leżeć w public.
+  # Limit Cloudflare: 25 MiB na plik.
+  - name: audio
+    label: Nagrania
+    input: public/audio
+    output: /audio
+    extensions: [mp3, m4a]
+    rename: safe
 
 content:
   - name: news
@@ -140,6 +152,60 @@ content:
         options:
           multiple: true
           unique: true
+
+  - name: songs
+    label: Śpiewnik
+    type: collection
+    path: src/content/songs
+    format: yaml-frontmatter
+    filename: '{primary}.md'
+    view:
+      primary: title
+      sort: [order, title]
+      order: asc
+      fields: [title, order]
+    fields:
+      - { name: title, label: Tytuł, type: string, required: true, description: Pierwszy wers albo nazwa pieśni. }
+      - name: audio
+        label: Nagranie
+        type: file
+        options: { media: audio, extensions: [mp3, m4a] }
+        description: Plik MP3, najlepiej poniżej 10 MB.
+      - name: verses
+        label: Zwrotki
+        type: object
+        list: true
+        description: Każda zwrotka osobno. Tłumaczenie wers w wers — tyle samo linijek co słowa, wtedy stoją obok siebie.
+        fields:
+          - { name: label, label: Nagłówek, type: string, description: 'Np. „Refren”. Puste = bez nagłówka.' }
+          - name: lyrics
+            label: Słowa (po portugalsku)
+            type: text
+            required: true
+            description: 'Wers, który śpiewa tylko chór, zacznij od znaku > (np. „> Sobe maré”). Na stronie znaku nie widać, wers będzie wcięty i pochyły.'
+          - { name: translation, label: Tłumaczenie, type: text }
+          - name: pronunciation
+            label: Wymowa
+            type: text
+            description: 'Polskimi literami, tak jak słychać na nagraniu, wers w wers. Słowa zlane w śpiewie można pisać razem (kia) albo z myślnikiem (ki-a).'
+          - { name: repeat, label: Powtórzenia, type: string, description: 'Np. „×4”. Puste = bez oznaczenia.' }
+          - name: chorus
+            label: Śpiewa chór
+            type: boolean
+            default: false
+            description: Zaznacz, gdy całą zwrotkę powtarza chór. Na stronie będzie wcięta i pochyła.
+          - name: chorusAfter
+            label: Chór po zwrotce
+            type: string
+            description: 'Co chór śpiewa po tej zwrotce, np. „refren” albo „to samo”. Pod zwrotką pojawi się dopisek „Chór: refren”. Puste = brak dopisku.'
+          - name: response
+            label: Odpowiedź chóru
+            type: string
+            description: 'Gdy solista śpiewa wers, a chór po każdym odpowiada tym samym, np. „Cajueiro, cajuê”. Wpisz ją raz — strona wstawi ją po każdym wersie.'
+          - { name: responseTranslation, label: Odpowiedź chóru — tłumaczenie, type: string }
+          - { name: responsePronunciation, label: Odpowiedź chóru — wymowa, type: string }
+      - { name: order, label: Kolejność, type: number, default: 1 }
+      - { name: body, label: Objaśnienia, type: rich-text, description: 'Co znaczą trudniejsze słowa, skąd pieśń. Nieobowiązkowe.' }
 
   - name: strona-pierwszy-trening
     label: Strona „Pierwszy trening”

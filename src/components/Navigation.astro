@@ -10,6 +10,7 @@ const { pathname } = Astro.url;
 // w panelu. Dzięki temu nikt nie musi pamiętać o odkryciu ich z powrotem.
 const hasGallery = (await getCollection('gallery')).length > 0;
 const hasEvents = (await getCollection('events')).length > 0;
+const hasSongs = (await getCollection('songs')).length > 0;
 
 const links = [
   { href: '/pierwszy-trening/', text: 'Pierwszy trening', widoczny: true },
@@ -20,6 +21,7 @@ const links = [
   { href: '/aktualnosci/', text: 'Aktualności', widoczny: true },
   { href: '/galeria/', text: 'Galeria', widoczny: hasGallery },
   { href: '/o-nas/', text: 'O nas', widoczny: true },
+  { href: '/spiewnik/', text: 'Śpiewnik', widoczny: hasSongs },
   { href: '/kontakt/', text: 'Kontakt', widoczny: true },
 ].filter((l) => l.widoczny);
 const isActive = (href: string) => pathname === href || (href !== '/' && pathname.startsWith(href));
