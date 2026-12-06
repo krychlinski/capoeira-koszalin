@@ -96,11 +96,11 @@ const pair = (verse: { lyrics: string; translation?: string; pronunciation?: str
                         {pairs.map((p, i) => (
                           <>
                             <p class:list={['line', { 'line--response': verse.chorus || p.chorus }]}>
+                              {/* Etykieta tylko nad pierwszym z kilku wersów chóru pod rząd. */}
+                              {(verse.chorus || p.chorus) && !(i > 0 && (verse.chorus || pairs[i - 1].chorus)) && (
+                                <span class="line__who">Chór</span>
+                              )}
                               <span class="line__source">
-                                {/* Etykieta tylko nad pierwszym z kilku wersów chóru pod rząd. */}
-                                {(verse.chorus || p.chorus) && !(i > 0 && (verse.chorus || pairs[i - 1].chorus)) && (
-                                  <span class="line__who">Chór</span>
-                                )}
                                 <span class="line__pt" lang="pt-BR">{p.pt}</span>
                                 {p.ph && <span class="line__ph" aria-hidden="true">{p.ph}</span>}
                               </span>
@@ -108,8 +108,8 @@ const pair = (verse: { lyrics: string; translation?: string; pronunciation?: str
                             </p>
                             {verse.response && (
                               <p class="line line--response">
+                                <span class="line__who">Chór</span>
                                 <span class="line__source">
-                                  <span class="line__who">Chór</span>
                                   <span class="line__pt" lang="pt-BR">{verse.response}</span>
                                   {verse.responsePronunciation && (
                                     <span class="line__ph" aria-hidden="true">{verse.responsePronunciation}</span>
@@ -342,6 +342,9 @@ const pair = (verse: { lyrics: string; translation?: string; pronunciation?: str
     color: var(--text-3);
   }
   .line__who--inline { margin-right: 0.6rem; vertical-align: 0.12em; }
+  /* Nad wersem etykieta zajmuje osobny wiersz siatki na obie kolumny — dzięki temu
+     tłumaczenie staje na wysokości wersu, a nie etykiety. */
+  .line > .line__who { grid-column: 1 / -1; padding-left: 1.5rem; }
 
   /* Odpowiedź chóru: wcięta i pochyła — tyle wystarczy, żeby odróżnić ją od solisty. */
   .line--response .line__source { padding-left: 1.5rem; }
