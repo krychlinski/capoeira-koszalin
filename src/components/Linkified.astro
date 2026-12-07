@@ -1,0 +1,23 @@
+---
+import { linkify } from '../lib/blocks';
+
+// Tekst z Facebooka z adresami zamienionymi na odnośniki. Reszta idzie jako
+// zwykły tekst — znaczniki z posta nie mają jak trafić na stronę.
+interface Props {
+  text: string;
+}
+const { text } = Astro.props;
+---
+
+{linkify(text).map((s) =>
+  s.href ? (
+    <a href={s.href} target="_blank" rel="noopener noreferrer" class="linkified">{s.text}</a>
+  ) : (
+    s.text
+  )
+)}
+
+<style>
+  /* Długi adres nie mieści się w wąskim ekranie — łamiemy go w dowolnym miejscu. */
+  .linkified { color: var(--accent); overflow-wrap: anywhere; }
+</style>

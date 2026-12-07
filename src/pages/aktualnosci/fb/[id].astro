@@ -4,6 +4,7 @@ import Base from '../../../layouts/Base.astro';
 import { fetchPosts, splitTitle, truncate } from '../../../lib/facebook';
 import { videoFor } from '../../../lib/news';
 import { toBlocks, stripMarkers } from '../../../lib/blocks';
+import Linkified from '../../../components/Linkified.astro';
 import { formatDate, isoDate } from '../../../lib/format';
 
 export async function getStaticPaths() {
@@ -72,16 +73,17 @@ const summary = stripMarkers(rest).slice(0, 160) || title;
     )}
 
     <div class="container content">
+      {blocks.length > 0 && (
       <div class="prose">
         {blocks.map((b) =>
           b.type === 'paragraph' ? (
-            <p>{b.text}</p>
+            <p><Linkified text={b.text} /></p>
           ) : b.ordered ? (
             <ol>
               {b.items.map((item) => (
                 <li>
-                  {item.text}
-                  {item.children.length > 0 && <ul>{item.children.map((x) => <li>{x}</li>)}</ul>}
+                  <Linkified text={item.text} />
+                  {item.children.length > 0 && <ul>{item.children.map((x) => <li><Linkified text={x} /></li>)}</ul>}
                 </li>
               ))}
             </ol>
@@ -89,14 +91,15 @@ const summary = stripMarkers(rest).slice(0, 160) || title;
             <ul>
               {b.items.map((item) => (
                 <li>
-                  {item.text}
-                  {item.children.length > 0 && <ul>{item.children.map((x) => <li>{x}</li>)}</ul>}
+                  <Linkified text={item.text} />
+                  {item.children.length > 0 && <ul>{item.children.map((x) => <li><Linkified text={x} /></li>)}</ul>}
                 </li>
               ))}
             </ul>
           )
         )}
       </div>
+      )}
 
       {post.link && (
         <a class="link" href={post.link.url} target="_blank" rel="noopener noreferrer">
@@ -245,6 +248,8 @@ const summary = stripMarkers(rest).slice(0, 160) || title;
     text-decoration: none;
     transition: border-color 0.25s ease;
   }
+  /* Post będący samym linkiem nie ma treści — karta staje wtedy od razu pod nagłówkiem. */
+  .link:first-child { margin-top: 0; }
   .link:hover { border-color: var(--accent); }
   .link__domain {
     font-family: var(--font-display);

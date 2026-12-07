@@ -1,4 +1,5 @@
 import settings from '../data/settings.json';
+import { URL_PATTERN } from './blocks';
 export interface FacebookPost {
   id: string;
   body: string;
@@ -71,6 +72,41 @@ export function linkPreview(post: any): FacebookLink | undefined {
   } catch {
     return undefined;
   }
+}
+
+const isFacebook = (domain: string) => /(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(domain);
+
+/**
+ * Link wklejony w treść posta, gdy Facebook nie dołączył do niego podglądu.
+ *
+ * Udostępniony cudzy wpis przychodzi czasem jako goły adres `facebook.com/share/p/…`
+ * — bez żadnego załącznika. Bez tego na stronie zostawał nagłówek z adresem,
+ * w który nie dało się tapnąć.
+ */
+export function linkFromText(message: string): FacebookLink | undefined {
+  const [match] = message.match(URL_PATTERN) ?? [];
+  if (!match) return undefined;
+  try {
+    const url = new URL(match);
+    const domain = url.hostname.replace(/^www\./, '');
+    return {
+      url: url.href,
+      domain,
+      title: isFacebook(domain) ? 'Zobacz udostępniony wpis' : undefined,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Treść posta, który jest samym adresem, zamieniona na czytelny nagłówek.
+ * Adres i tak trafia na kartę linku, a tytuł z URL-a wyglądał jak błąd.
+ */
+export function bodyFor(message: string, link?: FacebookLink): string {
+  const body = message.trim();
+  if (!link || body.replace(URL_PATTERN, '').trim()) return body;
+  return isFacebook(link.domain) ? 'Udostępniony wpis z Facebooka' : `Polecamy: ${link.domain}`;
 }
 
 /**
@@ -170,15 +206,18 @@ async function load(): Promise<FacebookPost[]> {
 
     const all = data.data
       .filter((p: any) => typeof p.message === 'string' && p.message.trim())
-      .map((p: any) => ({
-        id: String(p.id),
-        body: p.message.trim(),
-        date: new Date(p.created_time),
-        permalink: permalinkFor(String(p.id), p.permalink_url),
-        imageCount: imageUrls(p).length,
-        hasVideo: hasVideo(p),
-        link: linkPreview(p),
-      }));
+      .map((p: any) => {
+        const link = linkPreview(p) ?? linkFromText(p.message);
+        return {
+          id: String(p.id),
+          body: bodyFor(p.message, link),
+          date: new Date(p.created_time),
+          permalink: permalinkFor(String(p.id), p.permalink_url),
+          imageCount: imageUrls(p).length,
+          hasVideo: hasVideo(p),
+          link,
+        };
+      });
 
     return selectPosts(all);
   } catch (error) {

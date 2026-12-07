@@ -83,3 +83,25 @@ export function stripMarkers(source: string): string {
     .filter(Boolean)
     .join(' ');
 }
+
+/** Adresy http(s) w zwykłym tekście. Kończący znak interpunkcji nie należy do adresu. */
+export const URL_PATTERN = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'”’]/gi;
+
+export type Segment = { text: string; href?: string };
+
+/**
+ * Dzieli tekst na kawałki zwykłe i adresy, żeby wpis mógł wstawić adresy jako
+ * odnośniki. Wciąż dane, nie HTML — strona wstawia tekst, nie surowe znaczniki.
+ */
+export function linkify(source: string): Segment[] {
+  const segments: Segment[] = [];
+  let last = 0;
+  for (const match of source.matchAll(URL_PATTERN)) {
+    const start = match.index ?? 0;
+    if (start > last) segments.push({ text: source.slice(last, start) });
+    segments.push({ text: match[0], href: match[0] });
+    last = start + match[0].length;
+  }
+  if (last < source.length) segments.push({ text: source.slice(last) });
+  return segments;
+}
