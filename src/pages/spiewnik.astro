@@ -3,6 +3,8 @@ import { getCollection, render } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import PageHeader from '../components/PageHeader.astro';
 import AudioPlayer from '../components/AudioPlayer.astro';
+import settings from '../data/settings.json';
+import type { SongForPdf, SongRow } from '../lib/songbook-pdf';
 
 const songs = (await getCollection('songs')).sort((a, b) => a.data.order - b.data.order);
 const withNotes = await Promise.all(
@@ -28,6 +30,53 @@ const pair = (verse: { lyrics: string; translation?: string; pronunciation?: str
     chorus: line.startsWith('>'),
   }));
 };
+
+// Dane do PDF-u (tabela Słowa | Wymowa | Tłumaczenie, jeden wiersz na wers) liczone
+// z tej samej kolekcji co strona — nowa pieśń z panelu trafia do generatora sama.
+const pdfVerses = (song: (typeof songs)[number]) =>
+  song.data.verses.map((verse) => {
+    const pairs = pair(verse);
+    const rows: SongRow[] = [];
+    if (pairs) {
+      for (const p of pairs) {
+        rows.push({ kind: 'line', pt: p.pt, ph: p.ph, pl: p.pl, chorus: verse.chorus || p.chorus });
+        if (verse.response) {
+          rows.push({
+            kind: 'line',
+            pt: verse.response,
+            ph: verse.responsePronunciation,
+            pl: verse.responseTranslation,
+            chorus: true,
+          });
+        }
+      }
+    } else {
+      // Liczba linijek się nie zgadza — cała zwrotka w jednym wierszu, bez parowania.
+      rows.push({
+        kind: 'block',
+        pt: lines(verse.lyrics).map((l) => l.replace(/^>\s*/, '')),
+        ph: lines(verse.pronunciation).map((l) => l.replace(/^>\s*/, '')),
+        pl: lines(verse.translation).map((l) => l.replace(/^>\s*/, '')),
+      });
+      if (verse.response) rows.push({ kind: 'echo', text: `po każdym wersie: ${verse.response}` });
+    }
+    if (verse.chorusAfter) rows.push({ kind: 'echo', text: verse.chorusAfter });
+    return { label: verse.label, repeat: verse.repeat, rows };
+  });
+
+const songbookUrl = new URL('/spiewnik/', Astro.site);
+const pdfData = {
+  meta: { siteName: settings.name, pageAddress: songbookUrl.host + songbookUrl.pathname },
+  songs: songs.map(
+    (s): SongForPdf => ({
+      id: s.id,
+      title: s.data.title,
+      // W PDF-ie link musi być pełny — względny adres nic nie znaczy poza stroną.
+      audio: s.data.audio ? new URL(s.data.audio, Astro.site).href : undefined,
+      verses: pdfVerses(s),
+    })
+  ),
+};
 ---
 
 <Base
@@ -42,6 +91,61 @@ const pair = (verse: { lyrics: string; translation?: string; pronunciation?: str
 
   <section class="section section--tight">
     <div class="container">
+      <!-- PDF na samej górze, żeby od razu było go widać. Bez JavaScriptu nie działa, więc
+           pojawia się dopiero ze skryptem. -->
+      <div class="pdf-bar" hidden data-pdf-bar>
+        <button
+          type="button"
+          class="button button--outline pdf-bar__open"
+          aria-expanded="false"
+          aria-controls="pdf-panel"
+          data-pdf-open
+        >
+          <svg class="pdf-bar__icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+          </svg>
+          Śpiewnik w PDF
+        </button>
+        <span class="pdf-bar__note">Wybierz pieśni, ułóż kolejność i pobierz do druku.</span>
+      </div>
+
+      <!-- Wybór pieśni do PDF-u i ich kolejność. PDF składa się w przeglądarce i od razu się pobiera. -->
+      <form class="pdf-panel" id="pdf-panel" hidden data-pdf-panel>
+        <fieldset>
+          <legend>Które pieśni i w jakiej kolejności?</legend>
+          <p class="pdf-panel__tip">Kolejność zmienisz, przeciągając belkę — na telefonie przytrzymaj ją palcem.</p>
+          <div class="pdf-panel__quick">
+            <button type="button" data-pdf-all>Wszystkie</button>
+            <button type="button" data-pdf-none>Żadna</button>
+            <button type="button" data-pdf-reset>Kolejność jak na stronie</button>
+          </div>
+          <ol class="pdf-panel__list" data-pdf-list>
+            {songs.map((s) => (
+              <li data-song={s.id}>
+                <button
+                  type="button"
+                  class="pdf-panel__grip"
+                  aria-label={`Przenieś: ${s.data.title}. Strzałki w górę i w dół zmieniają miejsce.`}
+                ></button>
+                <span class="pdf-panel__pos" aria-hidden="true"></span>
+                <label>
+                  <input type="checkbox" name="song" value={s.id} checked />
+                  <span lang="pt-BR">{s.data.title}</span>
+                </label>
+              </li>
+            ))}
+          </ol>
+          <p class="visually-hidden" aria-live="polite" data-pdf-moved></p>
+        </fieldset>
+        <div class="pdf-panel__actions">
+          <button type="submit" class="button" data-pdf-download>Pobierz PDF</button>
+          <p class="pdf-panel__hint" data-pdf-status aria-live="polite">
+            Tabela: słowa, wymowa i tłumaczenie, a przy każdej pieśni link do nagrania.
+          </p>
+        </div>
+      </form>
+      <script type="application/json" id="songbook-pdf-data" set:html={JSON.stringify(pdfData).replace(/</g, '\\u003c')} />
+
       {songs.length > 1 && (
         <nav class="contents" aria-label="Pieśni w śpiewniku">
           <ol>
@@ -157,6 +261,7 @@ const pair = (verse: { lyrics: string; translation?: string; pronunciation?: str
       </div>
     </div>
   </section>
+
 </Base>
 
 <script>
@@ -181,6 +286,209 @@ const pair = (verse: { lyrics: string; translation?: string; pronunciation?: str
         set(on);
         localStorage.setItem(key, on ? 'on' : 'off');
       });
+    });
+  }
+
+  // PDF: przycisk rozwija listę pieśni. Zaznaczenie wybiera, strzałki ustawiają kolejność,
+  // „Pobierz PDF” składa plik z zaznaczonych — w kolejności z listy.
+  const pdfBar = document.querySelector<HTMLElement>('[data-pdf-bar]');
+  const pdfOpen = document.querySelector<HTMLButtonElement>('[data-pdf-open]');
+  const pdfPanel = document.querySelector<HTMLFormElement>('[data-pdf-panel]');
+  const pdfList = document.querySelector<HTMLOListElement>('[data-pdf-list]');
+  const pdfJson = document.getElementById('songbook-pdf-data');
+
+  if (pdfBar && pdfOpen && pdfPanel && pdfList && pdfJson) {
+    pdfBar.hidden = false;
+    const data = JSON.parse(pdfJson.textContent!) as {
+      meta: import('../lib/songbook-pdf').SongbookMeta;
+      songs: import('../lib/songbook-pdf').SongForPdf[];
+    };
+    const byId = new Map(data.songs.map((s) => [s.id, s]));
+    const download = pdfPanel.querySelector<HTMLButtonElement>('[data-pdf-download]')!;
+    const status = pdfPanel.querySelector<HTMLElement>('[data-pdf-status]')!;
+    const defaultStatus = status.textContent;
+    const items = () => [...pdfList.querySelectorAll<HTMLLIElement>('li')];
+    const boxOf = (li: HTMLLIElement) => li.querySelector<HTMLInputElement>('input')!;
+
+    // Numer pozycji w PDF-ie przy zaznaczonych — widać, jak ułoży się plik.
+    const refresh = () => {
+      let n = 0;
+      for (const li of items()) {
+        const on = boxOf(li).checked;
+        li.classList.toggle('is-off', !on);
+        li.querySelector('.pdf-panel__pos')!.textContent = on ? String(++n).padStart(2, '0') : '';
+      }
+      download.disabled = n === 0;
+    };
+    refresh();
+
+    pdfOpen.addEventListener('click', () => {
+      const open = pdfPanel.hidden;
+      pdfPanel.hidden = !open;
+      pdfOpen.setAttribute('aria-expanded', String(open));
+    });
+    pdfPanel.addEventListener('change', refresh);
+    pdfPanel.querySelector('[data-pdf-all]')!.addEventListener('click', () => {
+      items().forEach((li) => (boxOf(li).checked = true));
+      refresh();
+    });
+    pdfPanel.querySelector('[data-pdf-none]')!.addEventListener('click', () => {
+      items().forEach((li) => (boxOf(li).checked = false));
+      refresh();
+    });
+    pdfPanel.querySelector('[data-pdf-reset]')!.addEventListener('click', () => {
+      const order = data.songs.map((s) => s.id);
+      items()
+        .sort((a, b) => order.indexOf(a.dataset.song!) - order.indexOf(b.dataset.song!))
+        .forEach((li) => pdfList.append(li));
+      refresh();
+    });
+    // Z klawiatury: fokus na uchwycie, strzałki w górę i w dół przesuwają belkę.
+    const moved = pdfPanel.querySelector<HTMLElement>('[data-pdf-moved]')!;
+    pdfList.addEventListener('keydown', (e) => {
+      const grip = (e.target as Element).closest<HTMLButtonElement>('.pdf-panel__grip');
+      if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      const li = grip.closest('li')!;
+      if (e.key === 'ArrowUp') li.previousElementSibling?.before(li);
+      else li.nextElementSibling?.after(li);
+      grip.focus();
+      refresh();
+      const list = items();
+      moved.textContent = `${li.querySelector('label')!.textContent!.trim()}: miejsce ${list.indexOf(li) + 1} z ${list.length}`;
+    });
+
+    // Przeciąganie: palcem po przytrzymaniu belki, myszką od razu po ruszeniu.
+    // Przenoszona belka jedzie za palcem, a sąsiednie przeskakują, gdy minie ich środek.
+    const HOLD_MS = 300;
+    const TOUCH_SLOP = 8; // ruch palca, po którym to przewijanie, a nie przytrzymanie
+    let drag: {
+      li: HTMLLIElement;
+      pointerId: number;
+      startY: number;
+      startTop: number;
+      lastY: number;
+      active: boolean;
+      timer?: number;
+      scroll?: number;
+    } | null = null;
+
+    let swallowClick = false;
+    pdfList.addEventListener(
+      'click',
+      (e) => {
+        if (!swallowClick) return;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      { capture: true }
+    );
+
+    const placeDragged = () => {
+      if (!drag) return;
+      const { li, lastY } = drag;
+      // Pętla, bo szybki ruch potrafi minąć kilka belek naraz.
+      const mid = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return r.top + r.height / 2;
+      };
+      let prev: Element | null;
+      while ((prev = li.previousElementSibling) && lastY < mid(prev)) prev.before(li);
+      let next: Element | null;
+      while ((next = li.nextElementSibling) && lastY > mid(next)) next.after(li);
+      li.style.transform = `translateY(${lastY - drag.startY - (li.offsetTop - drag.startTop)}px)`;
+    };
+
+    // Przy krawędzi ekranu strona przewija się sama — długa lista nie mieści się na telefonie.
+    const autoScroll = () => {
+      if (!drag?.active) return;
+      const edge = 70;
+      const dy =
+        drag.lastY < edge ? -(edge - drag.lastY) / 4 : drag.lastY > innerHeight - edge ? (drag.lastY - innerHeight + edge) / 4 : 0;
+      if (dy) {
+        scrollBy(0, dy);
+        placeDragged();
+      }
+      drag.scroll = requestAnimationFrame(autoScroll);
+    };
+
+    const startDrag = () => {
+      if (!drag) return;
+      drag.active = true;
+      drag.li.classList.add('is-dragging');
+      pdfList.classList.add('is-sorting');
+      // Ruch poza listą dalej trafia do belki. Gdy przeglądarka odmówi, przeciąganie i tak działa.
+      try {
+        drag.li.setPointerCapture(drag.pointerId);
+      } catch {}
+      navigator.vibrate?.(10);
+      drag.scroll = requestAnimationFrame(autoScroll);
+    };
+
+    const endDrag = () => {
+      if (!drag) return;
+      clearTimeout(drag.timer);
+      if (drag.scroll) cancelAnimationFrame(drag.scroll);
+      if (drag.active) {
+        const { li } = drag;
+        li.classList.remove('is-dragging');
+        li.style.transform = '';
+        pdfList.classList.remove('is-sorting');
+        // Puszczenie belki nie może przy okazji kliknąć checkboxa pod palcem — kliknięcie
+        // przychodzi zaraz po puszczeniu, więc blokada trwa tylko do końca tej chwili.
+        swallowClick = true;
+        setTimeout(() => (swallowClick = false), 50);
+        refresh();
+      }
+      drag = null;
+    };
+
+    pdfList.addEventListener('pointerdown', (e) => {
+      if (drag || e.button !== 0) return;
+      const li = (e.target as Element).closest<HTMLLIElement>('li');
+      if (!li) return;
+      drag = { li, pointerId: e.pointerId, startY: e.clientY, startTop: li.offsetTop, lastY: e.clientY, active: false };
+      if (e.pointerType !== 'mouse') drag.timer = window.setTimeout(startDrag, HOLD_MS);
+    });
+    pdfList.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      drag.lastY = e.clientY;
+      if (!drag.active) {
+        const moved = Math.abs(e.clientY - drag.startY);
+        if (e.pointerType === 'mouse') {
+          if (moved > 4) startDrag();
+        } else if (moved > TOUCH_SLOP) {
+          endDrag(); // palec ruszył przed czasem — to przewijanie strony
+        }
+        if (!drag?.active) return;
+      }
+      placeDragged();
+    });
+    pdfList.addEventListener('pointerup', endDrag);
+    pdfList.addEventListener('pointercancel', endDrag);
+    // Gdy belka już jedzie, palec nie przewija strony; przed przytrzymaniem — przewija.
+    pdfList.addEventListener('touchmove', (e) => drag?.active && e.preventDefault(), { passive: false });
+    // Długie przytrzymanie nie otwiera menu kontekstowego ani zaznaczania tekstu.
+    pdfList.addEventListener('contextmenu', (e) => drag && e.preventDefault());
+
+    pdfPanel.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const picked = items()
+        .filter((li) => boxOf(li).checked)
+        .map((li) => byId.get(li.dataset.song!)!);
+      if (!picked.length) return;
+      download.disabled = true;
+      status.textContent = 'Składam PDF…';
+      try {
+        const { downloadSongbook } = await import('../lib/songbook-pdf');
+        await downloadSongbook(picked, data.meta);
+        status.textContent = defaultStatus;
+      } catch (err) {
+        console.error(err);
+        status.textContent = 'Nie udało się zrobić PDF-u. Sprawdź internet i spróbuj jeszcze raz.';
+      } finally {
+        refresh();
+      }
     });
   }
 </script>
@@ -372,6 +680,130 @@ const pair = (verse: { lyrics: string; translation?: string; pronunciation?: str
   /* Na szerokim ekranie tłumaczenie zajmuje prawą kolumnę, więc „×4” trafia nad
      nią, ale z odstępem od tekstu. */
   .verse:has(.verse__repeat) .verse__lines { padding-right: 2.5rem; }
+
+  /* Tekst tylko dla czytników ekranu. */
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pdf-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.5rem;
+    margin-bottom: clamp(1.5rem, 4vw, 2rem);
+  }
+  .pdf-bar[hidden] { display: none; }
+  .pdf-bar__open { cursor: pointer; padding: 0.8rem 1.4rem; }
+  .pdf-bar__open[aria-expanded='true'] { border-color: var(--accent); color: var(--accent); }
+  .pdf-bar__icon { width: 1.1rem; height: 1.1rem; }
+  .pdf-bar__note { font-size: 0.9375rem; color: var(--text-2); }
+
+  .pdf-panel {
+    margin: 0 0 clamp(2rem, 5vw, 3rem);
+    padding: 1.25rem 1.5rem 1.5rem;
+    border: 1px solid var(--line);
+    background: var(--bg-2);
+  }
+  .pdf-panel[hidden] { display: none; }
+  .pdf-panel fieldset { margin: 0; padding: 0; border: 0; }
+  .pdf-panel legend {
+    float: left;
+    margin-right: 1.5rem;
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  .pdf-panel__quick { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+  .pdf-panel__quick button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.875rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* Lista w kolejności PDF-u: numer pozycji, checkbox z tytułem, strzałki. */
+  .pdf-panel__list {
+    clear: both;
+    list-style: none;
+    margin: 1rem 0 0;
+    padding: 0;
+    max-width: 40rem;
+    border-top: 1px solid var(--line);
+  }
+  .pdf-panel__list li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  /* Uchwyt — sześć kropek, znak, że belkę da się przeciągnąć. To przycisk, żeby z klawiatury
+     dało się na nim stanąć i przesuwać strzałkami. */
+  .pdf-panel__grip {
+    flex: none;
+    width: 1.75rem;
+    height: 2.25rem;
+    margin: 0 -0.25rem 0 -0.5rem;
+    padding: 0;
+    border: 0;
+    /* Kropki w siatce na całym przycisku, maska zostawia z nich środkowe 2 × 3. */
+    background: radial-gradient(circle, var(--text-3) 1.5px, transparent 1.6px) 0 0 / 5px 5.33px;
+    -webkit-mask: linear-gradient(#000 0 0) center / 0.625rem 1rem no-repeat;
+    mask: linear-gradient(#000 0 0) center / 0.625rem 1rem no-repeat;
+    cursor: grab;
+  }
+  .pdf-panel__grip:focus-visible { outline: none; }
+  .pdf-panel__list li:has(.pdf-panel__grip:focus-visible) { box-shadow: inset 0 0 0 2px var(--accent); }
+  .pdf-panel__list li {
+    position: relative;
+    background: var(--bg-2);
+    touch-action: pan-y;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .pdf-panel__list.is-sorting { cursor: grabbing; }
+  /* Oderwana belka: nad resztą, z cieniem i zieloną krawędzią. */
+  .pdf-panel__list li.is-dragging {
+    z-index: 2;
+    background: var(--bg-3);
+    border-color: transparent;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--accent);
+    cursor: grabbing;
+  }
+  .pdf-panel__list li.is-dragging .pdf-panel__grip { background-image: radial-gradient(circle, var(--accent) 1.5px, transparent 1.6px); }
+  .pdf-panel__tip { clear: both; margin: 0; padding-top: 0.5rem; font-size: 0.875rem; color: var(--text-2); }
+  .pdf-panel__pos {
+    flex: none;
+    width: 1.5rem;
+    font-family: var(--font-display);
+    color: var(--accent-muted);
+  }
+  .pdf-panel__list label { flex: 1; display: flex; align-items: center; gap: 0.6rem; cursor: pointer; }
+  .pdf-panel__list input { accent-color: var(--accent); width: 1.05rem; height: 1.05rem; flex: none; }
+  .pdf-panel__list li.is-off label { color: var(--text-3); }
+  .pdf-panel__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.5rem;
+    margin-top: 1.5rem;
+  }
+  .pdf-panel__actions .button { cursor: pointer; }
+  .pdf-panel__actions .button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .pdf-panel__hint { flex: 1 1 20rem; margin: 0; font-size: 0.875rem; color: var(--text-2); }
 
   .song__notes {
     margin-top: 2.25rem;
